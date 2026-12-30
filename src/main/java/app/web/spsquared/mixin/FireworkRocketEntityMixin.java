@@ -7,6 +7,7 @@ import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.NonNull;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,22 +36,39 @@ public class FireworkRocketEntityMixin {
             this.lifetime = (int) Mth.ceil(lifetime * GameRuleMirror.get().fireworkTimeMultiplier());
     }
 
+    // this is run on the server and client, so we have to be careful what the checks are
+    // the client adds itself to the list in the case that this isn't an integrated server
+    // and the server otherwise keeps track of what players need this to avoid rubberbanding
+    private boolean shouldReducePower() {
+        return ElytraFireworkReduced.enabled && isPlayerWithMod(this.attachedToEntity);
+    }
+
+    private @NonNull Vec3 reducedAcceleration() {
+        Vec3 lookAngle = this.attachedToEntity.getLookAngle();
+        Vec3 movement = this.attachedToEntity.getDeltaMovement();
+        // vanilla is weird so i replaced all of it
+        double power = GameRuleMirror.get().fireworkPower();
+        double speed = GameRuleMirror.get().fireworkSpeed() / 20; // convert to blocks per tick
+        // min(power, speed) prevents huge boosts from standstill before power reduction happens
+        // acceleration decreases linearly until max speed is reached, then becomes 0
+        return lookAngle.scale(Math.min(power, speed) * Math.max(0, 1 - movement.length() / speed));
+    }
+
+    // before 26.4: setDeltaMovement(movement.add(x, y, z))
     @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;add"))
     private Vec3 reduceAttachedFireworkPower(Vec3 instance, double dx, double dy, double dz, Operation<Vec3> original) {
-        // this is run on the server and client, so we have to be careful what the checks are
-        // the client adds itself to the list in the case that this isn't an integrated server
-        // and the server otherwise keeps track of what players need this to avoid rubberbanding
-        if (ElytraFireworkReduced.enabled && this.attachedToEntity != null && isPlayerWithMod(this.attachedToEntity)) {
-            Vec3 lookAngle = this.attachedToEntity.getLookAngle();
-            Vec3 movement = this.attachedToEntity.getDeltaMovement();
-            // vanilla is weird so i replaced all of it
-            double power = GameRuleMirror.get().fireworkPower();
-            double speed = GameRuleMirror.get().fireworkSpeed() / 20; // convert to blocks per tick
-            // min(power, speed) prevents huge boosts from standstill before power reduction happens
-            // acceleration decreases linearly until max speed is reached, then becomes 0
-            return movement.add(lookAngle.scale(Math.min(power, speed) * Math.max(0, 1 - movement.length() / speed)));
+        // also matches the unattached rocket's movement, which passes through
+        return shouldReducePower() ? instance.add(reducedAcceleration()) : original.call(instance, dx, dy, dz);
+    }
+
+    // 26.4 and later: addDeltaMovement(x, y, z)
+    @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;addDeltaMovement(DDD)V"), require = 0)
+    private void reduceAttachedFireworkPower(LivingEntity instance, double dx, double dy, double dz, Operation<Void> original) {
+        if (shouldReducePower()) {
+            Vec3 acceleration = reducedAcceleration();
+            original.call(instance, acceleration.x, acceleration.y, acceleration.z);
+        } else {
+            original.call(instance, dx, dy, dz);
         }
-        // this is cursed
-        return original.call(instance, dx, dy, dz);
     }
 }
