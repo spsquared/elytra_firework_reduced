@@ -62,8 +62,8 @@ public class ServerPlay {
             ServerPlayNetworking.registerGlobalReceiver(EnforcementHandshakePayload.TYPE, (payload, context) -> {
                 final ServerPlayer player = context.player();
                 String clientVersion = payload.version();
-                if (!clientVersion.equals(Version.VERSION)) {
-                    ElytraFireworkReduced.LOGGER.warn(String.format("Disconnected as client has wrong version (expected %s, got %s)", Version.VERSION, clientVersion));
+                if (!Version.COMPATIBLE_VERSIONS.contains(clientVersion)) {
+                    ElytraFireworkReduced.LOGGER.warn(String.format("Disconnected as client has wrong version (expected any of %s, got %s)", Version.COMPATIBLE_VERSIONS, clientVersion));
                     enforcementDisconnections.put(player.getUUID(), 1);
                 } else {
                     ElytraFireworkReduced.playersWithMod.put(player.getUUID(), true);

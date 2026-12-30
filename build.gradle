@@ -49,12 +49,16 @@ processResources {
 		expand "version": version
 	}
 
+    def compatibleVersions = project.compatible_versions.split(",").collect { "\"${it.trim()}\"" }.join(", ")
     def file = file("src/main/java/app/web/spsquared/Version.java")
     file.text = """// this file only exists to insert the gradle project version into code
 package app.web.spsquared;
 
+import com.google.common.collect.ImmutableSet;
+
 public class Version {
     public static final String VERSION = "${project.version}";
+    public static final ImmutableSet<String> COMPATIBLE_VERSIONS = ImmutableSet.of(${compatibleVersions});
     public static final String NAMESPACE = "${project.name}";
 }
 """

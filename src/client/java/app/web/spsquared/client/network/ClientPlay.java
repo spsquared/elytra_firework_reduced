@@ -34,7 +34,7 @@ public class ClientPlay {
             // mod is enabled, but we may want a warning if the wrong version is present
             // (if the server doesn't kick us for wrong version in the case that enforcement is disabled)
             String serverVersion = payload.version();
-            if (!serverVersion.equals(Version.VERSION)) {
+            if (!Version.COMPATIBLE_VERSIONS.contains(serverVersion)) {
                 LocalPlayer player = context.player();
                 if (player != null)
                     player.sendSystemMessage(Component.translatable("multiplayer.reduced_elytra_firework.version_warning", serverVersion, Version.VERSION));
